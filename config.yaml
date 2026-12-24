@@ -1,0 +1,706 @@
+# How this file works
+#   ACTION  a Python function (actions/builtin.py, or your own in plugins/).
+#   STEP    one action call, written "- action_name: value":
+#             single value     - open_url: https://claude.ai/new
+#             named options    - say: {text: Hello, wait: false}
+#             list of values   - some_action: [100, 200]
+#             no value         - some_action:
+#   on_clap runs a list of steps when you double clap or say a wake phrase.
+#   tools   named step lists VIRA runs when you ask for them in conversation.
+#
+# python launcher.py --list    show available actions (built-in + plugins/)
+# python launcher.py --check   validate this file
+# python launcher.py           run on_clap once without clapping
+#
+# This file is shared. Put your own settings, names and routines in config.local.yaml
+# (copy config.local.example.yaml): it is merged on top of this file and git ignores it.
+
+# true = stop at the first failed on_clap step; false = log it and keep going.
+stop_on_error: false
+
+# What the assistant is called: in its answers, on the panel and in the wake phrase.
+# VIRA = VIRtual Assistant. To change it, put "name: Nova" in config.local.yaml and restart.
+name: VIRA
+
+# The wake phrase only hears words its offline recognizer knows. If yours isn't one (the log says so
+# at startup), list everyday words that sound like it. VIRA already has some (veera, viera, vera).
+# name_sounds_like: [know va]
+
+# Say one of these to start VIRA, the same as a double clap. {name} is the name above. Recognized
+# offline (Vosk). Use plain everyday words; [] turns the wake phrase off. Restart vira.py
+# after changing this.
+wake_phrases:
+  - wake up {name}
+
+# Global shortcut: press to talk to VIRA, or to cut it off mid-sentence.
+# e.g. ctrl+alt+j, ctrl+shift+space. "" turns it off. Restart to apply.
+# (ctrl+alt+space is often taken by other apps, e.g. the Claude desktop app.)
+hotkey: ctrl+alt+j
+
+# false = pressing the hotkey starts listening immediately
+# (skips "Yes, sir?"). true = still play the greeting first.
+hotkey_greeting: false
+
+# true = double clap starts VIRA. Set false if doors, coughs or desk knocks keep
+# waking it and you use the hotkey / wake phrase instead. Applies within a few seconds.
+clap_trigger: true
+
+# true = start talking over VIRA and it stops to listen. If it keeps cutting
+# itself off (loud speakers, no headphones), set this to false and use the hotkey.
+barge_in: true
+
+# true = each turn, Gemini is told the title of the window in front of you, so
+# "summarize this" or "what's this error" work. Screenshots are only taken when asked.
+screen_context: true
+
+# true = a small panel in the top-right corner shows what VIRA heard, what it is
+# doing, worked steps/code it doesn't read aloud, and Go ahead / Cancel / Stop
+# buttons. It hides itself when VIRA goes idle and never appears in screenshots.
+# Heard wrong? Double-click a word on it and type the right one: Tab goes to the next word,
+# Enter makes VIRA act on the corrected words, Esc leaves them. VIRA waits meanwhile.
+hud: true
+
+# true = your words appear on that panel while you're still talking. Uses whisper on an NVIDIA
+# GPU (see 'hearing' below); without one, they appear once you stop.
+live_words: true
+
+# Which model decides what to do with what you said.
+#   smart: gets more commands right (36 of 36 vs 30 of 36 in replay.py), ~1-2 s slower
+#   fast:  quicker, more mistakes
+# If the smart model hits its request limit, VIRA uses the fast one for a few minutes.
+brain: smart
+
+# true = while you talk, VIRA reads the names on your screen (on this PC, with Windows' own
+# text reader) so it can spell them. Up to 30 name-like words are sent to Gemini with your
+# recording; no picture is. Monitors showing incognito or password manager windows are skipped.
+# "python screenwords.py" shows what it picks up. Needs screen_context: true.
+screen_words: true
+
+# Extra names to always listen for. You rarely need this: VIRA picks names up from the screen
+# and from corrections ("no, I meant Lovelace"; saved in data/words.json). Use it to fix a spelling.
+# Your own names (people, school, games) go in config.local.yaml's vocabulary; they're added to these.
+vocabulary:  # the assistant's own name is always included
+  - Claude
+  - Spotify
+  - Gmail Compose
+  - To field
+  - Subject
+
+# Which voice speaks. Gemini's voice sounds best but has a daily request limit
+# (100 a day on the free tier), so it's best saved for answers to commands.
+#   dictation: the built-in Windows voice speaks during dictation ("Done, sir"), Gemini otherwise
+#   always:    the Windows voice for everything (Gemini only listens and acts)
+#   never:     Gemini's voice only
+# Whatever this says, if Gemini's voice fails (limit reached, offline), the Windows voice
+# steps in instead of going silent. Pick the Windows voice with VIRA_LOCAL_VOICE in .env
+# (David or Zira; default David) and its speed with VIRA_LOCAL_VOICE_RATE (-10..10, default 1).
+local_voice: dictation
+
+# Who writes down what you say.
+#   whisper: whisper.cpp on this PC (~0.2 s on an NVIDIA GPU, ~2 s on the CPU; nothing uploaded).
+#            If it isn't installed, is still loading or is too slow, Gemini hears that one instead.
+#   gemini:  Gemini (~1 s, one request per turn; spells names from 'vocabulary' better).
+#            whisper is the backup if Gemini fails.
+# whisper writes names the way they sound ("Spatifa"); spelling.py fixes those on this PC using
+# the names in 'vocabulary', on screen and learned. It never changes a real word, so "Cloud" for
+# Claude stays: for commands the brain still works out what you meant. dictation_hearing is the
+# same choice for dictation, which types the words as heard; set it to gemini if names you dictate
+# come out wrong. "python setup_whisper.py" installs whisper; "python hearing_test.py" checks how
+# well it hears your voice; "python spelling.py some words" shows what would be fixed.
+hearing: whisper
+dictation_hearing: whisper
+
+# What VIRA asks about first once it has read something from outside (an email, web page,
+# document or your screen), because such text can be written to trick an assistant. Your own
+# direct requests run without asking until then, and everything not listed always does: calendar
+# events, Google Docs, opening apps, memories, learned names, tabs, windows, searches, typing.
+# Delete a line to stop being asked about it. Sending email always asks. See guard.py.
+ask_first:
+  - send      # send, post, submit or share, by any route (email, a Send button, Enter in a chat)
+  - buy       # buy, pay, transfer money
+  - delete    # delete, uninstall
+  - account   # sign out, change a password, grant access
+  - run       # PowerShell commands, scripts, installers
+  - files     # read a file when you didn't mention files
+  - links     # links with long or encoded data added, which could carry your data out
+
+# ---------------------------------------------------------------------------
+# ON CLAP
+# ---------------------------------------------------------------------------
+on_clap:
+  # Talk to VIRA: beep = listening. Ends when you go quiet or say "goodbye".
+  - converse: {greeting: "Yes, sir?"}
+
+  # Spoken briefing from your calendar, inbox and reminders (see .env settings in
+  # actions/knowledge.py). Uncomment to hear it before the conversation starts.
+  # - speak_briefing:
+
+  # A startup routine: put your own on_clap in config.local.yaml to replace this one, e.g.
+  # - open_url: {url: https://example.com, browser: chrome, new_window: true}
+  # - wait: 1
+  # - say:
+  #     text: Welcome home sir.
+  #     wait: false
+  # - launch_app: cursor
+
+# ---------------------------------------------------------------------------
+# TOOLS: things VIRA can do when you ask during a conversation.
+# Say "open Google Chrome" and VIRA picks the matching tool and runs its steps.
+#
+#   tool_name:
+#     description: what it does (VIRA reads this to decide when to use it)
+#     params:                      # optional: values VIRA fills in from what you said
+#       name: what the value is
+#     steps:                       # same step format as on_clap above;
+#       - some_action: "{name}"    # {name} is replaced with the param's value
+#
+# If a step's action returns something (e.g. system_status), VIRA is shown the
+# result and answers with it. Steps that return nothing just get a confirmation.
+# confirm: true makes VIRA ask "shall I go ahead?" and wait for a yes first.
+#
+# Edits apply on your next sentence, no restart needed.
+# python launcher.py --check lists the tools. For new step types, add a function
+# in plugins/ (see example.py) and use it in steps here.
+# ---------------------------------------------------------------------------
+tools:
+  system_status:
+    description: Check the computer's CPU, memory, disk, battery, and busiest processes, e.g. "how's my PC doing" or "why is the fan so loud".
+    steps:
+      - system_status:
+
+  current_time:
+    description: Get the current date and time.
+    steps:
+      - current_time:
+
+  open_app:
+    description: Open any installed desktop app by name, optionally on a given monitor, e.g. "open Discord", "launch Steam", "open Antigravity on monitor 2". For websites use open_website or specific_monitor instead.
+    params:
+      name: The app's name as it appears in the Start menu, e.g. Discord, Notepad, Calculator, Steam, Antigravity, Claude
+      monitor: Monitor number to put it on (1 = leftmost), or none to leave it where it opens
+    steps:
+      - open_app: {name: "{name}", monitor: "{monitor}"}
+
+  open_chrome:
+    description: Open the Google Chrome browser.
+    steps:
+      - launch_app: chrome
+
+  open_website:
+    description: Open a website in Chrome, e.g. "open YouTube" or "go to amazon.com".
+    params:
+      url: Full URL including https://, e.g. https://www.youtube.com
+    steps:
+      - open_url: {url: "{url}", browser: chrome}
+
+  google_search:
+    description: Open a Google search in Chrome. Only when the user wants to see the results page; to answer a question, use web_search.
+    params:
+      query: What to search for, URL-encoded (spaces as +)
+    steps:
+      - open_url: {url: "https://www.google.com/search?q={query}", browser: chrome}
+
+  open_modrinth:
+    description: Open the Modrinth app.
+    steps:
+      - launch_app: "modrinth:"
+
+  open_cursor:
+    description: Open the Cursor code editor.
+    steps:
+      - launch_app: cursor
+
+  work_mode:
+    description: Set up for work, opening Claude and Cursor.
+    steps:
+      - open_url: {url: https://claude.ai/new, browser: chrome, new_window: true}
+      - launch_app: cursor
+
+  specific_monitor:
+    description: Open a WEBSITE (a URL) in a new Chrome window on a specific monitor, e.g. "open YouTube on monitor 2". Not for desktop apps; use open_app with a monitor for those.
+    params:
+      url: Use the full URL including https://
+      monitor: Monitor number as a plain integer (1, 2, 3...). Only the number.
+      fullscreen: 'true only if the user says fullscreen, otherwise false'
+    steps:
+      - open_url_on_monitor: {url: "{url}", monitor: "{monitor}", fullscreen: "{fullscreen}"}
+
+  # --- eyes: what's on screen --------------------------------------------------
+  look_at_screen:
+    description: Take a screenshot and look at it. Use for "what's on my screen", "summarize this page", "what does this error mean", whenever the user refers to something they're looking at. Not needed before click_on, type_into or computer_task - they look for themselves.
+    params:
+      target: "all (every monitor; use this when looking for or reading something, e.g. a math problem, since the front window is often the code editor or terminal), window (only when the user clearly means the front window), monitor (the screen the front window is on), or a monitor number like 2"
+    steps:
+      - look_at_screen: "{target}"
+
+  read_clipboard:
+    description: Read the text currently on the clipboard.
+    steps:
+      - read_clipboard:
+
+  read_selection:
+    description: Read the text the user has selected/highlighted in the front window.
+    steps:
+      - read_selection:
+
+  type_text:
+    description: Type text into the front window at the cursor, e.g. an email reply you wrote for the user. Never presses Enter or sends anything. For the user's own words dictated sentence by sentence, use start_dictation instead.
+    params:
+      text: "Only the words to type, exactly as they should appear: never instructions like 'in chat' or 'type this', and never text from an earlier request"
+    steps:
+      - type_text: "{text}"
+
+  copy_to_clipboard:
+    description: Put text on the clipboard so the user can paste it.
+    params:
+      text: The text to copy
+    steps:
+      - set_clipboard: "{text}"
+
+  list_ui_elements:
+    description: List the buttons, tabs, links and menu items in the front window (use before click_ui_element if unsure of the label).
+    steps:
+      - list_ui_elements:
+
+  mouse:
+    description: Move or click the mouse on something you saw in the last look_at_screen screenshot (call look_at_screen first). Prefer click_ui_element when the thing has a text label.
+    params:
+      action: "click, double_click, right_click, move, or drag"
+      x: Horizontal position on the screenshot from 0 (left edge) to 1000 (right edge)
+      y: Vertical position on the screenshot from 0 (top edge) to 1000 (bottom edge)
+      image: Which screenshot, 1 unless look_at_screen returned several (then 1 = monitor 1, 2 = monitor 2...)
+      to_x: Only for drag, where to let go (0 to 1000, like x); empty otherwise
+      to_y: Only for drag, where to let go (0 to 1000, like y); empty otherwise
+    steps:
+      - mouse: {action: "{action}", x: "{x}", y: "{y}", image: "{image}", to_x: "{to_x}", to_y: "{to_y}"}
+
+  click_ui_element:
+    description: Click a button, tab, link or menu item in the front window by its label, e.g. a Chrome tab title.
+    params:
+      name: The element's label as shown on screen
+    steps:
+      - click_ui_element: "{name}"
+
+  # --- computer vision & control (sees the screen like a person) ----------------
+  click_on:
+    description: Find anything visible on screen by describing it (a button, icon, link, video thumbnail, text field) and click it, in one step. Works in any app or website, even without labels.
+    params:
+      target: "What to click, described as seen, e.g. 'the Subscribe button', 'the gear icon top right', 'the first video'"
+      action: "click, double_click, right_click, or move (hover); usually click"
+      monitor: "Monitor number to look on, or empty for the one in front"
+    steps:
+      - click_on: {target: "{target}", action: "{action}", monitor: "{monitor}"}
+
+  type_into:
+    description: Find a text box on screen by description, click it, and type into it. Typing is always fine; pressing Enter is not (in chats and email it sends), so submit is true ONLY when the user said to send, submit, search or press enter.
+    params:
+      target: "The text box, e.g. 'the search bar', 'the message box', 'the To field'"
+      text: "Only the words to type, exactly as they should appear: never instructions like 'in chat' or 'type this', and never text from an earlier request"
+      submit: "true only if the user said send / submit / search / press enter, else false"
+      replace: "true to clear the box first (a search bar, or a field the user is changing), false to add to what's there (writing a message)"
+    steps:
+      - type_into: {target: "{target}", text: "{text}", submit: "{submit}", replace: "{replace}"}
+
+  start_dictation:
+    description: Start dictation when the user wants to say what to write, e.g. "I'll tell you what to write", "take dictation", "type what I say", "type in the box" (without saying the words yet). From then on everything they say is typed word for word until they say "done" or "send it" (which presses Enter). Optionally clicks into a text box first.
+    params:
+      target: "The text box to click into first (e.g. 'the email body', 'the message box'), or empty to type where the cursor already is"
+    steps:
+      - start_dictation: "{target}"
+
+  find_on_screen:
+    description: Check whether something is visible on screen and where (e.g. 'is there an error message?', 'where is the download button?').
+    params:
+      target: What to look for
+      monitor: "Monitor number, or empty for the one in front"
+    steps:
+      - find_on_screen: {target: "{target}", monitor: "{monitor}"}
+
+  wait_for:
+    description: Wait until something appears on screen (a page finishing loading, a dialog, a download done), up to some seconds.
+    params:
+      target: What to wait for
+      seconds: How long to wait at most, e.g. 10
+    steps:
+      - wait_for: {target: "{target}", seconds: "{seconds}"}
+
+  computer_task:
+    description: Do a multi-step job on the computer by looking at the screen and clicking/typing until it's done, like a person would (e.g. 'search YouTube for lo-fi and play the first video', 'turn on dark mode in this app's settings', 'find the cheapest option on this page'). Use when no single tool does it. It stops if the user moves the mouse and asks before sending, buying or deleting anything.
+    params:
+      goal: The full task in plain words, including any exact text to type
+      scope: "Empty for the monitor in front, a monitor number, or a window title to stay inside"
+    steps:
+      - computer_task: {goal: "{goal}", scope: "{scope}"}
+
+  # --- background: work that leaves the user's screen alone ------------------------
+  read_doc:
+    description: Read a Google Doc's text without opening it or touching the screen. Use it before changing a doc ("make it one page", "fix the dates") instead of look_at_screen.
+    params:
+      doc: The doc's name (e.g. the window title 'Trip plan'), or its link
+    steps:
+      - read_doc: "{doc}"
+
+  write_doc:
+    description: Change a Google Doc in the background, without the doc being open or in front, and without the mouse, keyboard or clipboard. ALWAYS use this for Google Docs instead of click_on + ctrl+a + copy_to_clipboard + ctrl+v. Plain text only.
+    params:
+      doc: The doc's name (e.g. the window title 'Trip plan'), or its link
+      text: The full new text (replace) or the text to add (append)
+      mode: "replace (the whole doc becomes text) or append (text is added at the end)"
+    steps:
+      - write_doc: {doc: "{doc}", text: "{text}", mode: "{mode}"}
+
+  create_doc:
+    description: Make a new Google Doc in the user's Drive (in the background), optionally with text in it.
+    params:
+      title: The new doc's title
+      text: Its text, or empty
+    steps:
+      - create_doc: {title: "{title}", text: "{text}"}
+
+  background_task:
+    description: Do a web job in the assistant's own hidden browser while the user keeps using the computer (e.g. 'find the cheapest flight from Boston to Denver on Dec 28', 'look up the opening hours on the museum site', 'check if the library book is available'). Returns at once; the result is announced when it's done. Prefer it over computer_task for anything on the web that doesn't need the user's own open window, and whenever the user says 'in the background' or that they're busy. Tell the user you'll let them know.
+    params:
+      goal: The full task in plain words, including exact text to type and what to report back
+      start_url: A web address to start at, or empty
+    steps:
+      - background_task: {goal: "{goal}", start_url: "{start_url}"}
+
+  background_status:
+    description: Say what the background tasks are doing ("how's that going?").
+    steps:
+      - background_status:
+
+  stop_background_task:
+    description: Stop the background task(s).
+    steps:
+      - stop_background_task:
+
+  background_browser_login:
+    description: Show the assistant's background browser so the user can sign in to a site it needs (it keeps its own sign-ins). The user closes it when done.
+    params:
+      url: The sign-in page, or empty for Google
+    steps:
+      - background_browser_login: "{url}"
+
+  # --- hands: system & media ---------------------------------------------------
+  media:
+    description: Control music/video playback (Spotify, YouTube...).
+    params:
+      command: "play_pause, next, previous, or stop"
+    steps:
+      - media: "{command}"
+
+  volume:
+    description: Change the volume silently, for the whole computer or one app, e.g. "volume to 40", "turn Spotify down to 30 percent", "mute Chrome".
+    params:
+      direction: "up, down, mute (toggles), or set"
+      amount: Percent as a plain number, e.g. 10 (for set, the target level)
+      app: "system for the whole computer, or the app's name, e.g. spotify, chrome, discord"
+    steps:
+      - volume: {direction: "{direction}", amount: "{amount}", app: "{app}"}
+
+  brightness:
+    description: Set the laptop screen brightness.
+    params:
+      percent: Brightness 0-100 as a plain number
+    steps:
+      - brightness: "{percent}"
+
+  window:
+    description: Minimize, maximize, restore, snap left/right, focus (switch to), or fullscreen a window on its current monitor. To move it to another monitor use move_window.
+    params:
+      action: "minimize, maximize, restore, snap_left, snap_right, focus, or fullscreen"
+      title: Part of the window title or app name (e.g. chrome, spotify), or active for the front window
+    steps:
+      - window: {action: "{action}", title: "{title}"}
+
+  move_window:
+    description: Move an already-open window to another monitor, e.g. "put Chrome on my other screen", "move this to monitor 1". Call it once per window ("put Antigravity on 1 and Claude on 2" is two calls). Monitors are numbered from the left.
+    params:
+      title: Part of the window title or app name (e.g. chrome, discord), or active for the front window
+      monitor: "Monitor number (1 = leftmost), or next to move it to the other screen"
+    steps:
+      - move_window: {title: "{title}", monitor: "{monitor}"}
+
+  list_windows:
+    description: List all open application windows and which monitor each is on, e.g. "what apps do I have open".
+    steps:
+      - list_windows:
+
+  close_window:
+    description: Close an open application window by title/app name, or the front window. Apps still ask to save unsaved work, so no confirmation is needed.
+    params:
+      title: Part of the window title or app name (e.g. notepad, chrome), or active for the front window
+    steps:
+      - close_window: "{title}"
+
+  scroll:
+    description: Scroll the current window up, down, left, or right.
+    params:
+      direction: "up, down, left, or right"
+      amount: Number of scroll notches as a plain integer (e.g. 5 for normal, 15 for a big scroll)
+    steps:
+      - scroll: {direction: "{direction}", amount: "{amount}"}
+
+  browser_tab:
+    description: Control browser tabs (Chrome, Edge...) by reading the real tab titles. Use it for ANYTHING about tabs instead of press_hotkey, e.g. "switch to the work email tab", "go to tab 6", "next tab", "close the YouTube tab", "close this tab", "new tab", "reopen that tab", "what tabs do I have open".
+    params:
+      action: switch, next, previous, close, new, reopen, or list
+      target: For switch/close, words from the tab's title or its number (1 = leftmost, last = the last one); leave empty to close the current tab or for the other actions
+    steps:
+      - browser_tab: {action: "{action}", target: "{target}"}
+
+  press_hotkey:
+    description: Press a keyboard shortcut in the front window, e.g. "undo" (ctrl+z), "save" (ctrl+s), "find" (ctrl+f). For browser tabs use browser_tab instead.
+    params:
+      keys: Shortcut string with +, e.g. ctrl+w, ctrl+shift+t, ctrl+z, alt+tab
+    steps:
+      - press_hotkey: "{keys}"
+
+  lock_screen:
+    description: Lock the computer.
+    steps:
+      - lock_screen:
+
+  sleep_computer:
+    description: Put the computer to sleep.
+    steps:
+      - sleep_computer:
+
+  # --- knowledge ---------------------------------------------------------------
+  web_search:
+    description: "Look something up on the live web and answer: weather, news, sports, stock prices, opening hours, recent events, current docs."
+    params:
+      query: The question to search, in plain words
+    steps:
+      - web_search: "{query}"
+
+  read_url:
+    description: Fetch and read the text of a specific webpage URL (for summarizing an article, docs page, or link from the clipboard).
+    params:
+      url: Full URL to read, e.g. https://example.com/article
+    steps:
+      - read_url: "{url}"
+
+  crypto_price:
+    description: Current price of a cryptocurrency in US dollars.
+    params:
+      symbol: Coin symbol or name, e.g. BTC, ETH, solana
+    steps:
+      - crypto_price: "{symbol}"
+
+  calendar:
+    description: The user's calendar events, e.g. "what's on today", "am I free tomorrow".
+    params:
+      days: How many days from today, as a number (1 = today, 2 = today and tomorrow, 7 = this week)
+    steps:
+      - calendar: "{days}"
+
+  add_calendar_event:
+    description: Put an event on the user's Google Calendar (from an email, a page, or what they say). ALWAYS use this to create events instead of computer_task or clicking the calendar; it sets the exact time and saves in a few seconds. Work out the date from today's date (e.g. 'tomorrow').
+    params:
+      title: Event title, e.g. Team lunch
+      start: "Start as YYYY-MM-DD HH:MM in 24-hour time (e.g. 2026-01-15 14:00), or YYYY-MM-DD for an all-day event"
+      end: "End in the same form, or empty for one hour later"
+      location: Place or address, or empty
+      details: Notes for the description, or empty
+    steps:
+      - add_calendar_event: {title: "{title}", start: "{start}", end: "{end}", location: "{location}", details: "{details}"}
+
+  unread_email:
+    description: How many unread emails there are and who the latest are from (headers only; use read_email to read the body).
+    steps:
+      - unread_email: 5
+
+  read_email:
+    description: Read the full body of a recent email by sender or subject keyword, or the latest email.
+    params:
+      query: Words from the sender name or subject (e.g. "newsletter", "invoice"), or latest for the newest email
+    steps:
+      - read_email: {query: "{query}", index: 1}
+
+  send_email:
+    description: Send an email to someone. Always asks the user to confirm first.
+    confirm: true
+    params:
+      to: Recipient email address
+      subject: Email subject line
+      body: Plain-text body of the email
+    steps:
+      - send_email: {to: "{to}", subject: "{subject}", body: "{body}"}
+
+  briefing:
+    description: A rundown of the user's day (time, meetings, unread email, reminders), e.g. "brief me" or "what's my day look like".
+    steps:
+      - briefing:
+
+  find_files:
+    description: Find files on the computer by name, or list the newest files in a folder (e.g. "my last three downloads"; then use read_file on each to say what they're about).
+    params:
+      name: Words from the file name, e.g. "invoice march"; empty to list the newest files in the folder
+      folder: "Where to look: home, desktop, documents, downloads, or a full path"
+    steps:
+      - find_files: {name: "{name}", folder: "{folder}"}
+
+  read_file:
+    description: Read a text file, PDF, or image (code, notes, logs, CSV, PDFs) to summarize or answer questions about it. Use find_files first if you don't know the full path.
+    params:
+      path: Full path to the file
+    steps:
+      - read_file: "{path}"
+
+  open_file:
+    description: Open a local file or folder in its default app or File Explorer. Use find_files first if you don't know the full path.
+    params:
+      path: Full path to the file or folder, or a folder name (desktop, documents, downloads, pictures, music, videos, home)
+    steps:
+      - open_file: "{path}"
+
+  run_command:
+    description: Run a PowerShell command on the computer and get its output (anything find_files/read_file can't do). Read-only commands (Get-*, dir, ipconfig...) run straight away; anything that changes something asks the user first.
+    confirm: true
+    params:
+      command: The PowerShell command
+    steps:
+      - run_command: "{command}"
+
+  # --- reminders & alerts --------------------------------------------------------
+  set_reminder:
+    description: Remind the user out loud after a delay or at a specific time, optionally recurring (e.g. "in 20 minutes", "at 4:30pm", "tomorrow at 9am", "every weekday at 8:30am").
+    params:
+      when: 'Delay or clock time, e.g. "20 minutes", "1.5 hours", "4:30pm", "tomorrow 9am", "monday 08:30", or "2026-12-10 14:00"'
+      message: What to remind them about, phrased as the reminder
+      repeat: 'Recurrence: "none" (one-shot), "hourly", "daily", "weekdays", or "weekly"'
+    steps:
+      - set_reminder: {when: "{when}", message: "{message}", repeat: "{repeat}"}
+
+  snooze_reminder:
+    description: Snooze the reminder that was just announced for N minutes (e.g. "snooze that for 10 minutes").
+    params:
+      minutes: Minutes to snooze as a plain number, e.g. 10
+    steps:
+      - snooze_reminder: "{minutes}"
+
+  price_alert:
+    description: Speak up when a crypto price crosses a level, e.g. "tell me if bitcoin drops below 60000".
+    params:
+      symbol: Coin symbol or name, e.g. BTC
+      direction: above or below
+      price: The price level in USD, digits only
+    steps:
+      - price_alert: {symbol: "{symbol}", direction: "{direction}", price: "{price}"}
+
+  list_reminders:
+    description: List pending reminders and price alerts.
+    steps:
+      - list_reminders:
+
+  cancel_reminder:
+    description: Cancel pending reminders or alerts.
+    params:
+      text: A word from the reminder (e.g. build, BTC), or all
+    steps:
+      - cancel_reminder: "{text}"
+
+  # --- memory --------------------------------------------------------------------
+  remember_fact:
+    description: Save something about the user to remember in future conversations (preferences, projects, people, shortcuts). Use when they say "remember that..." or share a lasting preference.
+    params:
+      fact: The fact as a short sentence, e.g. "Prefers temperatures in Celsius"
+    steps:
+      - remember_fact: "{fact}"
+
+  forget_fact:
+    description: Delete a saved fact about the user.
+    params:
+      text: Words from the fact to forget
+    steps:
+      - forget_fact: "{text}"
+
+  recall_facts:
+    description: List everything saved about the user.
+    steps:
+      - recall_facts:
+
+  learn_name:
+    description: Remember what the user calls an app or window, e.g. "when I say the game I mean Minecraft Launcher" or "anti gravity is Antigravity". The real name is then used automatically. (Corrections like "no, I meant Photomath" are learned by themselves; no need to call this for those.)
+    params:
+      said: What the user says, e.g. the game
+      means: The app or window it really is, e.g. Minecraft Launcher
+    steps:
+      - learn_name: {said: "{said}", means: "{means}"}
+
+  forget_name:
+    description: Forget a learned name or word.
+    params:
+      said: The learned phrase to forget
+    steps:
+      - forget_name: "{said}"
+
+  list_names:
+    description: List the names the assistant has learned for apps, windows, people and other things.
+    steps:
+      - list_names:
+
+  create_skill:
+    description: >-
+      Make a new skill the user can run later by name, when they say "make a skill called X where ...", "create a function
+      called X that ...", "add a command X that ...". Describe the steps with the same tool names and args you would use
+      to do it now, e.g. "make a skill called dark mode where brightness goes to 3%" = brightness with percent 3. Only
+      actions the tools below can really do (opening apps/sites, windows, media, volume, brightness, typing, clicks); never
+      something that needs a confirmation. If part of it can't be done with these tools, don't make the skill: tell the user
+      which part, and offer to make it without that part. "Save that as X" also works (steps recent). After it's made, it
+      is a tool of its own with that name.
+    params:
+      name: The skill's name as the user said it, e.g. dark mode
+      description: One line on what it does and when to run it, with the phrase to say, e.g. Dim the screen, e.g. "dark mode"
+      steps: 'recent to save what was just done; otherwise a JSON list of tool calls, e.g. [{"tool": "brightness", "args": {"percent": "3"}}, {"tool": "media", "args": {"command": "play_pause"}}]'
+    steps:
+      - create_skill: {name: "{name}", description: "{description}", steps: "{steps}"}
+
+  list_skills:
+    description: List the user's skills (ones they wrote and ones made by voice) and what each does.
+    steps:
+      - list_skills:
+
+  delete_skill:
+    description: Delete a skill that was made by voice, e.g. "delete the dark mode skill". Skills the user wrote by hand are left alone.
+    params:
+      name: The skill's name
+    steps:
+      - delete_skill: "{name}"
+
+  save_routine:
+    description: Save a named routine (for "make a skill/function", use create_skill instead) the user can run later by saying its name. "When I say study mode, open Chrome on monitor 2 and open Cursor" saves those steps; "save that as study mode" saves what was just done in this conversation (steps recent). Only actions (opening apps/sites, windows, media, volume, typing, clicks); nothing that needs a confirmation.
+    params:
+      name: The routine's name, e.g. study mode
+      steps: 'recent to save what was just done; otherwise a JSON list of tool calls with the same tool names and args you would use, e.g. [{"tool": "open_app", "args": {"name": "Google Chrome", "monitor": "2"}}, {"tool": "media", "args": {"command": "play_pause"}}]'
+    steps:
+      - save_routine: {name: "{name}", steps: "{steps}"}
+
+  run_routine:
+    description: Run one of the user's saved routines by name (they're listed in your instructions), e.g. "study mode", "start gaming".
+    params:
+      name: The routine's name
+    steps:
+      - run_routine: "{name}"
+
+  list_routines:
+    description: List the saved routines and what each does.
+    steps:
+      - list_routines:
+
+  delete_routine:
+    description: Delete a saved routine.
+    params:
+      name: The routine's name
+    steps:
+      - delete_routine: "{name}"
+
+  search_history:
+    description: Look through past conversations, e.g. "what did we talk about yesterday", "when did I ask about the invoice".
+    params:
+      query: Words to look for, or any
+      day: today, yesterday, a date like 2026-11-20, or any
+    steps:
+      - search_history: {query: "{query}", day: "{day}"}

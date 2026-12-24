@@ -1,0 +1,30 @@
+# Copy this file to config.local.yaml for your own settings. config.local.yaml is merged
+# on top of config.yaml and git ignores it, so names, links and routines stay private.
+#   Any setting here replaces config.yaml's (hotkey, brain, on_clap, ...).
+#   vocabulary adds to config.yaml's list.
+#   tools adds tools, or replaces the one with the same name.
+
+# What to call your assistant (default VIRA). The wake phrase becomes "wake up Nova".
+# name: Nova
+# Only if the log says the wake phrase can't hear the name: everyday words that sound like it.
+# name_sounds_like: [know va]
+
+# Names VIRA should always hear right: people you email, your school, games, apps.
+vocabulary:
+  - Ada Lovelace
+
+# hotkey: ctrl+shift+space
+# brain: fast
+
+# Your own startup routine (replaces config.yaml's on_clap, so keep the converse step).
+# on_clap:
+#   - open_url: {url: https://example.com, browser: chrome, new_window: true}
+#   - launch_app: cursor
+#   - converse: {greeting: "Yes, sir?"}
+
+# Your own tools.
+# tools:
+#   open_my_class:
+#     description: Open my online class page, e.g. "open my class".
+#     steps:
+#       - open_url: https://example.com/class

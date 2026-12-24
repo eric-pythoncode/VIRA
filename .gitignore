@@ -1,0 +1,33 @@
+# ---- Private: never publish -------------------------------------------------
+# Secrets
+.env
+.env.*
+!.env.example
+credentials.json
+google_token.json
+*.pem
+*.key
+
+# Your own settings, names and routines (config.yaml is the shared one)
+config.local.yaml
+
+# Everything VIRA creates while you use it: logs and transcripts, memory, learned
+# words, schedule, the installed-apps list, and the background browser's profile
+# (cookies, saved logins, history). Only the empty folder is kept.
+data/*
+!data/.gitkeep
+
+# Your own skills (the shipped examples start with _)
+skills/*.md
+!skills/_*.md
+
+# Speech cache (your spoken phrases) and the downloaded Vosk model (~70 MB)
+.cache/
+
+# ---- Generated --------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.log
+.pytest_cache/
