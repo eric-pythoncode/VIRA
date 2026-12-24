@@ -6,7 +6,8 @@ word to fix it: VIRA holds off while you type, then acts on the corrected words.
 
 It never takes focus (WS_EX_NOACTIVATE) except while you're fixing a word, stays out of
 screenshots (WDA_EXCLUDEFROMCAPTURE) and Alt+Tab (WS_EX_TOOLWINDOW), and hides itself a
-few seconds after a conversation ends. Buttons:
+few seconds after a conversation ends. VIRA_SCREENSHOTS=1 (in .env) lets screenshots show it.
+Buttons:
     Go ahead / Cancel   answer a "shall I?" question without speaking
     Stop                cut VIRA off while it thinks or talks
     Copy                put the shown text (worked steps, code) on the clipboard
@@ -31,6 +32,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import math
+import os
 import queue
 import sys
 import threading
@@ -301,6 +303,7 @@ class _Panel:
         self.bg_key = self.bg_img = None
         self.glass = True  # False if Windows can't leave the panel out of its own backdrop
         self.glass_at = 0.0
+        self.shootable = os.environ.get("VIRA_SCREENSHOTS", "").strip() == "1"  # let screenshots show the panel
         self.inside = False  # the mouse is over the panel
         self.geom: tuple | None = None
         self.peak = 0.02
@@ -351,14 +354,20 @@ class _Panel:
             hwnd = self.hwnd
             ex = u32.GetWindowLongW(hwnd, -20)
             u32.SetWindowLongW(hwnd, -20, ex | 0x08000000 | 0x00000080 | 0x00000008)  # NOACTIVATE|TOOLWINDOW|TOPMOST
-            if not u32.SetWindowDisplayAffinity(hwnd, 0x11):  # WDA_EXCLUDEFROMCAPTURE (Win10 2004+)
+            if not self._capturable(False):
                 self.glass = False
                 log.debug("Panel can't be excluded from screenshots on this Windows version.")
             for attr, value in ((33, 2), (34, 0x008C7F74)):  # Windows 11: round corners, border colour (BGR)
                 v = ctypes.c_int(value)
                 ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attr, ctypes.byref(v), 4)
+            if self.shootable:
+                self._capturable(True)
         except Exception as e:
             log.debug("Panel window styles: %s", e)
+
+    def _capturable(self, on: bool) -> bool:
+        """Show the panel in screenshots, or leave it out (WDA_EXCLUDEFROMCAPTURE, Win10 2004+)."""
+        return bool(ctypes.windll.user32.SetWindowDisplayAffinity(self.hwnd, 0 if on else 0x11))
 
     # buttons ------------------------------------------------------------------
 
@@ -507,7 +516,14 @@ class _Panel:
         if self.glass:
             try:
                 if recapture or self.back is None or self.back_size != (sw, sh):
-                    self.back, self.back_size = _behind(x, y, w, h, sw, sh), (sw, sh)
+                    if self.shootable:  # leave the panel out for just this one look behind it
+                        self._capturable(False)
+                        ctypes.windll.dwmapi.DwmFlush()
+                    try:
+                        self.back, self.back_size = _behind(x, y, w, h, sw, sh), (sw, sh)
+                    finally:
+                        if self.shootable:
+                            self._capturable(True)
                 back = self.back
                 raw = back.tobytes()
             except Exception as e:
@@ -961,7 +977,7 @@ class _Panel:
             if inside != self.inside:
                 self.inside = inside
                 self.render()
-            elif self.glass and self.want and now - self.glass_at > GLASS_EVERY_S:
+            elif self.glass and not self.shootable and self.want and now - self.glass_at > GLASS_EVERY_S:
                 self._background(*self.rest)
             if inside and self.idle_since is not None:
                 self.idle_since = now  # you're reading it
