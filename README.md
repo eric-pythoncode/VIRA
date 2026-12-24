@@ -4,6 +4,20 @@
 
 **VIRA** is short for **VIR**tual **A**ssistant. That's only the default: you can [call it whatever you like](#change-the-name).
 
+A small panel in the corner of your screen shows what it's doing:
+
+| Idle | Listening |
+|---|---|
+| <img src="screenshots/idle.png" width="230" alt="Idle: a slim strip with the name VIRA"> | <img src="screenshots/listening.png" width="340" alt="Listening: your words appear as you say them"> |
+
+| Thinking | Speaking |
+|---|---|
+| <img src="screenshots/thinking.png" width="340" alt="Thinking: the question How do I reverse a list in Python?"> | <img src="screenshots/speaking.png" width="340" alt="Speaking: What's the tallest mountain in the world? Mount Everest, at about 8,849 meters above sea level."> |
+
+Code and worked steps stay on the panel, with a Copy button (example questions; answers like these need the free Gemini key):
+
+<img src="screenshots/answer.png" width="340" alt="An answer about reversing a Python list, with a code example and a Copy button">
+
 Windows only for now. Works on Python 3.12, 3.13 and 3.14 (3.12 is what it's used with every day).
 
 Your voice is turned into words on your own PC with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). A Gemini API key is optional, but it's free and makes VIRA far more capable:
